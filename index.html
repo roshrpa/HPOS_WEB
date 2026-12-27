@@ -801,7 +801,7 @@ function queueEvent(type, payload, eid){
    "rec" / "recdel" events and the newest change wins. Stock quantities are sent as plus/minus amounts ("num") so two
    devices that sell at the same time both count. Each device applies the events the others sent. */
 var SYNC_ARR = ['exp.items','exp.cats','pur.list','pur.pays','sup','cust','cpay','cash.entries','inv.materials','inv.purchases','inv.waste','inv.counts','rec'];
-var SYNC_MAP = ['mobacc','days','avg','openStock','locks','perms','wh.carton','wh.direct','gm.use','gm.pack','cash.open','inv.recipes','inv.base','settings'];
+var SYNC_MAP = ['mobacc','days','avg','openStock','locks','perms','wh.carton','wh.direct','gm.use','gm.pack','cash.open','own.open','inv.recipes','inv.base','settings'];
 var SYNC_NUM = {'stock':'stock', 'whqty':'wh.qty'};
 var SYNC_SKIP = {settings:{pin:1, pinOn:1}};
 function pget(path){ var o = db, a = path.split('.'); for (var i = 0; i < a.length; i++){ if (o === undefined || o === null) return undefined; o = o[a[i]]; } return o; }
@@ -1629,7 +1629,7 @@ var TAB_GROUPS = [
   {id:'sale', label:'', tabs:[['sale','Sale'], ['dash','Dashboard']]},
   {id:'rep', label:'Reports', tabs:[['sales','Bills'], ['range','Cash report'], ['reports','Accounts']]},
   {id:'stk', label:'Stock', tabs:[['inv','Usage &amp; count'], ['count','Cup count'], ['stock','Warehouse']]},
-  {id:'mon', label:'Money', tabs:[['purch','Purchases'], ['exp','Expenses'], ['cash','Cash'], ['credit','Credit']]},
+  {id:'mon', label:'Money', tabs:[['purch','Purchases'], ['exp','Expenses'], ['cash','Cash'], ['owners','Owners'], ['credit','Credit']]},
   {id:'adm', label:'Manage', tabs:[['menu','Menu'], ['users','Users'], ['audit','Audit'], ['rem','Reminders'], ['settings','Settings']]}
 ];
 var TAB_ICON = {
@@ -1643,6 +1643,7 @@ var TAB_ICON = {
   stock:'<path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6"/>',
   purch:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 016 0"/>',
   exp:'<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M16 15h2"/>',
+  owners:'<circle cx="12" cy="8" r="3.2"/><path d="M5 20c0-3.6 3-6 7-6s7 2.4 7 6"/>',
   cash:'<circle cx="9" cy="12" r="6"/><path d="M15.5 7.2a6 6 0 010 9.6"/>',
   credit:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
   menu:'<path d="M5 6h14M5 12h14M5 18h9"/>',
@@ -2487,6 +2488,7 @@ function vSheets(){
   if (S.rpopen && S.tab === 'credit' && S.cc) return crPayForm();
   if (S.cfopen && S.tab === 'cash') return cashForm();
   if (S.copopen && S.tab === 'cash') return copForm();
+  if (S.oop && S.tab === 'owners') return ownOpenForm();
   if (S.uaopen && S.tab === 'users') return userForm();
   if (S.uedit && S.tab === 'users') return userEditForm();
   if (S.maccopen && S.tab === 'users') return mobAccForm();
@@ -2575,7 +2577,7 @@ function render(){
   if (S.tab === 'sale' && !saleOn()) S.tab = homeTab();
   var keep = {}; SCR.forEach(function(s){ var e = document.querySelector(s); if (e) keep[s] = [e.scrollTop, e.scrollLeft]; });
   var key = S.tab;
-  var body = S.tab === 'sale' ? vSale() : S.tab === 'sales' ? vSales() : S.tab === 'reports' ? vReports() : S.tab === 'credit' ? vCredit() : S.tab === 'purch' ? vPurch() : S.tab === 'cash' ? vCash() : S.tab === 'dash' ? vDash() : S.tab === 'audit' ? vAudit() : S.tab === 'users' ? vUsers() : S.tab === 'close' ? vClose() : S.tab === 'count' ? vCount() : S.tab === 'range' ? vRange() : S.tab === 'inv' ? vInv() : S.tab === 'stock' ? vStock() : S.tab === 'exp' ? vExp() : S.tab === 'rem' ? vRem() : S.tab === 'settings' ? vSettings() : vMenu();
+  var body = S.tab === 'sale' ? vSale() : S.tab === 'sales' ? vSales() : S.tab === 'reports' ? vReports() : S.tab === 'credit' ? vCredit() : S.tab === 'purch' ? vPurch() : S.tab === 'cash' ? vCash() : S.tab === 'owners' ? vOwners() : S.tab === 'dash' ? vDash() : S.tab === 'audit' ? vAudit() : S.tab === 'users' ? vUsers() : S.tab === 'close' ? vClose() : S.tab === 'count' ? vCount() : S.tab === 'range' ? vRange() : S.tab === 'inv' ? vInv() : S.tab === 'stock' ? vStock() : S.tab === 'exp' ? vExp() : S.tab === 'rem' ? vRem() : S.tab === 'settings' ? vSettings() : vMenu();
   document.getElementById('app').innerHTML = '<div class="shell">' + vSide() + '<div class="mainc">' + vHeader() + licBanner() + '<main>' + body + '</main></div></div>' + vSheets();
   noAutofill();
   paintSync();
@@ -3075,7 +3077,7 @@ function hashPin(p){ var s = 'hp|' + String(p), h = 5381, i; for (i = 0; i < s.l
 function curUser(){ var u = S.uid && byId(db.users, S.uid); return (u && u.active !== false) ? u : null; }
 function cntName(){ return S.cname || (curUser() ? curUser().name : '') || db.lastStaff || ''; }
 function curName(){ var u = curUser(); return u ? u.name : 'System'; }
-function defPerm(role, p){ if (role === 'Owner') return true; if (role !== 'Manager' && role !== 'Cashier') role = 'Cashier'; if (p === 'creditgive') return true; if (role === 'Manager') return p !== 'users' && p !== 'lock'; return p === 'sales' || p === 'reprint' || p === 'count'; }
+function defPerm(role, p){ if (role === 'Owner') return true; if (role !== 'Manager' && role !== 'Cashier') role = 'Cashier'; if (p === 'creditgive') return true; if (role === 'Manager') return p !== 'users' && p !== 'lock' && p !== 'owners'; return p === 'sales' || p === 'reprint' || p === 'count'; }
 function roleCan(role, p){ if (role === 'Owner') return true; var r = db.perms[role]; if (r && r[p] !== undefined) return !!r[p]; return defPerm(role, p); }
 function can(p, u){ u = u || curUser(); return !!u && roleCan(u.role, p); }
 var PIN_STRICT = {};   /* a signed-in person is responsible for his own device. Nobody is asked to type the PIN again. */
@@ -3315,7 +3317,7 @@ function permForm(){
     ['Dashboard', [['dash', 'Dashboard']]],
     ['Reports', [['sales', 'Bills'], ['close', 'Cash report'], ['reports', 'Accounts', 'monthly, profit and loss, VAT'], ['lock', 'Lock and unlock months']]],
     ['Stock', [['inv', 'Usage & count'], ['count', 'Cup count'], ['stock', 'Warehouse']]],
-    ['Money', [['purch', 'Purchases'], ['exp', 'Expenses'], ['cash', 'Cash'], ['credit', 'Credit', 'and receiving payments']]],
+    ['Money', [['purch', 'Purchases'], ['exp', 'Expenses'], ['cash', 'Cash'], ['owners', 'Owners', 'money the owners put in and took out'], ['credit', 'Credit', 'and receiving payments']]],
     ['Manage', [['menu', 'Menu'], ['users', 'Users', 'and permissions'], ['audit', 'Audit'], ['settings', 'Settings']]],
     ['Approvals and actions', [['reprint', 'Print receipts'], ['void', 'Cancel bills', 'approve'], ['discount', 'Give discounts', 'approve'], ['price', 'Change price at sale', 'approve'], ['creditgive', 'Give credit to customers', 'approve'], ['creditover', 'Approve credit over the limit']]]
   ], used = {};
@@ -3600,7 +3602,8 @@ PERMS.push(['cash', 'Cash management'], ['dash', 'Dashboard']);
 TAB_PERM.cash = 'cash'; TAB_PERM.dash = 'dash';
 if (!db.cash) db.cash = {open:{drawer:{amt:0, date:''}, bank:{amt:0, date:''}}, entries:[]};
 if (!db.cash.open) db.cash.open = {drawer:{amt:0, date:''}, bank:{amt:0, date:''}};
-S.cf = {kind:'in', date:today(), acct:'drawer', amt:'', fee:'', recv:'', ch:'', note:'', pin:''}; S.cm = today().slice(0, 7); S.ca = 'drawer'; S.cdel = null; S.cdelpin = '';
+if (!db.own) db.own = {open:{}}; if (!db.own.open) db.own.open = {};
+S.cf = {kind:'in', date:today(), acct:'drawer', owner:'', amt:'', fee:'', recv:'', ch:'', note:'', pin:''}; S.cm = today().slice(0, 7); S.ca = 'drawer'; S.cdel = null; S.cdelpin = '';
 S.cop = {da:'', dd:'', ba:'', bd:'', pin:''};
 var CASH_KINDS = [['in', 'Cash in (to drawer)'], ['out', 'Cash out (from drawer)'], ['cap', 'Owner capital (money put in)'], ['draw', 'Owner drawings (money taken)'], ['dep', 'Deposit cash to bank (drawer → bank)'], ['wd', 'Withdraw from bank to drawer (bank → drawer)'], ['settle', 'Card settlement received in bank'], ['agg', 'Online payout received (Talabat, Keeta, Noon)']];
 var TAKEN_TO = [['bank', 'Bank deposit'], ['owner', 'Owner'], ['other', 'Other']];
@@ -3687,6 +3690,7 @@ function cashForm(){
     + '<label class="fld">Type<select class="inp" data-f="cfs" data-k="kind">'+CASH_KINDS.map(function(k){ return '<option value="'+k[0]+'"'+(k[0] === f.kind ? ' selected' : '')+'>'+k[1]+'</option>'; }).join('')+'</select></label>'
     + '<label class="fld">Date<input class="inp" type="date" data-f="cf" data-k="date" value="'+esc(f.date)+'"></label>'
     + (needAcct ? '<label class="fld">'+(f.kind === 'cap' ? 'Put into' : 'Taken from')+'<select class="inp" data-f="cfs" data-k="acct"><option value="drawer"'+(f.acct === 'drawer' ? ' selected' : '')+'>Counter drawer</option><option value="bank"'+(f.acct === 'bank' ? ' selected' : '')+'>Bank</option></select></label>' : '')
+    + (needAcct ? '<label class="fld">Which owner<select class="inp" data-f="cfs" data-k="owner"><option value="">Choose the owner</option>'+ownerUsers().map(function(u){ return '<option value="'+esc(u.id)+'"'+(u.id === f.owner ? ' selected' : '')+'>'+esc(u.name)+'</option>'; }).join('')+'</select></label>' : '')
     + (f.kind === 'agg' ? '<label class="fld">Channel<select class="inp" data-f="cfs" data-k="ch">'+(db.channels || []).map(function(x){ return '<option value="'+x.id+'"'+(x.id === f.ch ? ' selected' : '')+'>'+esc(x.name)+'</option>'; }).join('')+'</select></label>' : '')
     + (f.kind === 'agg' ? '<label class="fld">Amount received in bank (AED)<input class="inp" type="number" min="0" step="any" inputmode="decimal" data-f="cf" data-k="recv" value="'+esc(f.recv)+'"></label>' : '<label class="fld">'+(f.kind === 'settle' ? 'Gross card amount (AED)' : 'Amount (AED)')+'<input class="inp" type="number" min="0" step="any" inputmode="decimal" data-f="cf" data-k="amt" value="'+esc(f.amt)+'"></label>')
     + (f.kind === 'settle' ? '<label class="fld">Bank / machine fee (AED)<input class="inp" type="number" min="0" step="any" inputmode="decimal" data-f="cf" data-k="fee" value="'+esc(f.fee)+'"></label>' : '')
@@ -3738,6 +3742,67 @@ function vCash(){
     + '<div class="btns" style="justify-content:flex-start"><button class="btn plum sm" data-act="copnew">Set opening balances</button></div></div></div>';
   return '<div class="page"><div class="tiles">'+tile('Counter drawer', 'AED '+money(dB))+tile('Bank', 'AED '+money(bB))+tile('Card to receive', 'AED '+money(ctr), 'sold by card, not yet in bank')+tile('Owner drawings ' + monthLabel(m).split(' ')[0], 'AED '+money(ownerDraw(m)))+'</div>'
     + chCashCard() + form + led + open + '</div>';
+}
+
+/* ----- Owners: the money the owners put in and took out (view only; the entries are made on the Cash page) ----- */
+TAB_PERM.owners = 'owners';
+function ownOpenMap(){ if (!db.own) db.own = {}; if (!db.own.open) db.own.open = {}; return db.own.open; }
+function ownerUsers(all){ return db.users.filter(function(u){ return u.role === 'Owner' && (all || u.active !== false); }); }
+function ownerStats(){
+  var map = {}, order = [], op = ownOpenMap();
+  function get(id, name, act){ if (!map[id]){ map[id] = {id:id, name:name || '', active:act !== false, oin:0, oout:0, date:'', rows:[]}; order.push(id); } else if (name && !map[id].name) map[id].name = name; return map[id]; }
+  ownerUsers(true).forEach(function(u){ get(u.id, u.name, u.active); });
+  Object.keys(op).forEach(function(id){ var o = op[id] || {}, u = byId(db.users, id), r = get(id, u ? u.name : o.name, u ? u.active : false); r.oin = round2(+o.inn || 0); r.oout = round2(+o.out || 0); r.date = o.date || ''; });
+  db.cash.entries.forEach(function(e){ if (e.kind !== 'cap' && e.kind !== 'draw') return; (e.owner ? get(e.owner, e.ownerName, false) : get('', 'Not assigned', true)).rows.push(e); });
+  order.forEach(function(id){
+    var r = map[id]; r.put = r.oin; r.taken = r.oout;
+    r.rows.sort(function(a, b){ return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.t || 0) - (b.t || 0); });
+    r.lines = r.rows.map(function(e){ var counted = !(r.date && e.date <= r.date); if (counted){ if (e.kind === 'cap') r.put += e.amt; else r.taken += e.amt; } return {e:e, counted:counted}; });
+    r.put = round2(r.put); r.taken = round2(r.taken); r.bal = round2(r.put - r.taken);
+  });
+  return order.map(function(id){ return map[id]; }).filter(function(r){ return r.active || r.lines.length || r.oin || r.oout; }).sort(function(a, b){ return a.id === '' ? 1 : b.id === '' ? -1 : a.name < b.name ? -1 : 1; });
+}
+function ownOpenForm(){
+  var o = S.oop, u = byId(db.users, o.id);
+  return '<div class="scrim"><div class="sheet" role="dialog" style="max-height:92vh;overflow:auto"><h3>Opening for ' + esc(u ? u.name : '') + '</h3><p>One entry for everything before the date: how much this owner put in until then, and how much he took. It does not change the drawer or the bank. Entries on the Cash page dated after this date are added to it.</p>'
+    + '<div class="fgrid">'
+    + '<label class="fld">Put in until that date (AED)<input class="inp" type="number" min="0" step="any" inputmode="decimal" data-f="oop" data-k="inn" value="' + esc(o.inn) + '"></label>'
+    + '<label class="fld">Taken until that date (AED)<input class="inp" type="number" min="0" step="any" inputmode="decimal" data-f="oop" data-k="out" value="' + esc(o.out) + '"></label>'
+    + '<label class="fld">Up to and including<input class="inp" type="date" data-f="oop" data-k="date" value="' + esc(o.date) + '"></label>'
+    + pinOpen('cash', '') + '<input class="inp" type="password" inputmode="numeric" data-f="oop" data-k="pin" value="' + esc(o.pin) + '" autocomplete="off"></label></div>'
+    + '<div class="btns" style="margin-top:16px"><button class="btn ghost" data-act="oopcancel">Cancel</button><button class="btn plum" data-act="oopsave">Save opening</button></div></div></div>';
+}
+function vOwners(){
+  var L = ownerStats(), isOwner = !!curUser() && curUser().role === 'Owner', T = {put:0, taken:0, bal:0}, th = 'text-align:right';
+  L.forEach(function(r){ T.put += r.put; T.taken += r.taken; T.bal += r.bal; });
+  var tile = function(a, b, c){ return '<div class="tile"><small>' + a + '</small><b>' + b + '</b>' + (c ? '<small>' + c + '</small>' : '') + '</div>'; };
+  var rows = L.map(function(r){
+    var key = r.id || '_none', red = r.bal < -0.005;
+    return '<tr><td><b>' + esc(r.name) + '</b>' + (r.id ? '' : '<small style="display:block;color:var(--muted)">Entries made before the owner was chosen. Add the owner in the statement.</small>') + (r.id && !r.active ? '<small style="display:block;color:var(--muted)">No longer an active user</small>' : '') + '</td>'
+      + '<td style="' + th + '">' + money(r.put) + '</td><td style="' + th + '">' + money(r.taken) + '</td><td style="' + th + ';font-weight:800;color:' + (red ? '#c0182f' : 'inherit') + '">' + money(r.bal) + '</td>'
+      + '<td style="' + th + ';white-space:nowrap"><button class="btn ghost sm" data-act="ownsel" data-id="' + esc(key) + '">' + (S.ownSel === key ? 'Hide' : 'Statement') + '</button>' + (r.id && isOwner ? ' <button class="btn ghost sm" data-act="ownopen" data-id="' + esc(r.id) + '">Opening</button>' : '') + '</td></tr>';
+  }).join('');
+  var st = '';
+  if (S.ownSel){
+    var r = L.filter(function(x){ return (x.id || '_none') === S.ownSel; })[0];
+    if (r){
+      var run = 0, sr = '', pinNeed = pinNeeded('cash');
+      if (r.date || r.oin || r.oout){ run = round2(r.oin - r.oout); sr += '<tr><td style="white-space:nowrap">' + (r.date ? xDate(r.date) : '') + '</td><td><b>Opening</b><small style="display:block;color:var(--muted)">Everything up to ' + (r.date ? xDate(r.date) : 'the opening date') + '</small></td><td></td><td style="' + th + '">' + (r.oin ? money(r.oin) : '') + '</td><td style="' + th + '">' + (r.oout ? money(r.oout) : '') + '</td><td style="' + th + '">' + money(run) + '</td><td></td></tr>'; }
+      r.lines.forEach(function(x){
+        var e = x.e, cap = e.kind === 'cap';
+        if (x.counted) run = round2(run + (cap ? e.amt : -e.amt));
+        var opts = '<select class="inp" data-f="ownas" data-id="' + esc(e.id) + '" style="width:auto"><option value="">Owner</option>' + ownerUsers().map(function(u){ return '<option value="' + esc(u.id) + '"' + (S.ownAs && S.ownAs[e.id] === u.id ? ' selected' : '') + '>' + esc(u.name) + '</option>'; }).join('') + '</select> <button class="btn ghost sm" data-act="ownassign" data-id="' + esc(e.id) + '">Add</button>';
+        sr += '<tr style="' + (x.counted ? '' : 'color:var(--muted)') + '"><td style="white-space:nowrap">' + xDate(e.date) + '</td><td>' + (cap ? 'Put into ' : 'Taken from ') + (e.acct === 'bank' ? 'the bank' : 'the counter drawer') + '<small style="display:block;color:var(--muted)">' + esc(e.note || '') + (x.counted ? '' : ' · already in the opening') + '</small></td><td>' + esc(e.by || '') + '</td><td style="' + th + '">' + (cap ? money(e.amt) : '') + '</td><td style="' + th + '">' + (cap ? '' : money(e.amt)) + '</td><td style="' + th + '">' + (x.counted ? money(run) : '') + '</td><td>' + (!r.id && isOwner ? opts : '') + '</td></tr>';
+      });
+      st = '<div class="tbl"><h3>' + esc(r.name) + ' · statement</h3><div style="overflow:auto"><table><thead><tr><th>Date</th><th>Details</th><th>By</th><th style="' + th + '">Put in</th><th style="' + th + '">Taken</th><th style="' + th + '">Balance</th><th></th></tr></thead><tbody>'
+        + (sr || '<tr><td colspan="7">No entries yet.</td></tr>') + '</tbody></table></div>'
+        + (!r.id && isOwner && r.lines.length ? '<div style="padding:8px 14px"><label class="fld" style="max-width:220px;' + (pinNeed ? '' : 'display:none') + '">' + (pinNeed ? pinLabel('cash') : '') + '<input class="inp" type="password" inputmode="numeric" data-f="ownpin" value="' + esc(S.ownPin || '') + '" autocomplete="off"></label></div>' : '') + '</div>';
+    }
+  }
+  return '<div class="page"><div class="tiles">' + tile('Put in by the owners', 'AED ' + money(T.put)) + tile('Taken by the owners', 'AED ' + money(T.taken)) + tile('Still to give back', 'AED ' + money(T.bal), 'put in minus taken') + '</div>'
+    + '<div class="tbl"><h3>Owners</h3><div style="overflow:auto"><table><thead><tr><th>Owner</th><th style="' + th + '">Put in</th><th style="' + th + '">Taken</th><th style="' + th + '">Still to give back</th><th></th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">No owners yet.</td></tr>') + '</tbody></table></div>'
+    + '<p style="color:var(--muted);font-size:13px;margin:6px 14px 10px">Money is put in and taken on the Cash page (Owner capital / Owner drawings, with the owner, the account and the reason). This page only adds it up. It is not income or expense and does not change profit.</p></div>'
+    + st + '</div>';
 }
 function ledgerPrintHtml(acct, m){
   var G = setg(), lv = ledgerView(acct, m), th = 'text-align:left;border-bottom:2px solid #000;padding:5px 6px;font-size:11px', td = 'padding:4px 6px;border-bottom:1px solid var(--line);font-size:11px', tr = td + ';text-align:right';
@@ -4009,11 +4074,12 @@ function vDash(){
 /* ----- events ----- */
 document.addEventListener('input', function(e){
   var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
-  if (f === 'cf') S.cf[t.dataset.k] = t.value; else if (f === 'cop') S.cop[t.dataset.k] = t.value; else if (f === 'cdelpin') S.cdelpin = t.value;
+  if (f === 'cf') S.cf[t.dataset.k] = t.value; else if (f === 'cop') S.cop[t.dataset.k] = t.value; else if (f === 'cdelpin') S.cdelpin = t.value; else if (f === 'oop' && S.oop) S.oop[t.dataset.k] = t.value; else if (f === 'ownpin') S.ownPin = t.value;
 });
 document.addEventListener('change', function(e){
   var t = e.target, f = t.dataset && t.dataset.f; if (!f) return;
   if (f === 'cfs'){ S.cf[t.dataset.k] = t.value; render(); }
+  if (f === 'ownas'){ S.ownAs = S.ownAs || {}; S.ownAs[t.dataset.id] = t.value; }
 });
 document.addEventListener('click', function(e){
   var el = e.target.closest('[data-act]'); if (!el) return;
@@ -4039,15 +4105,40 @@ document.addEventListener('click', function(e){
       if (f.kind === 'agg'){ if (!f.ch){ toast('Choose the channel'); return; } if (!(recv > 0)){ toast('Type the amount received'); return; } amt = recv; fee = 0; var wait = aggToReceive(f.ch); if (amt > wait + 0.01 && f.okOver !== amt){ f.okOver = amt; toast('More than the AED ' + money(Math.max(wait, 0)) + ' waiting for ' + chName(f.ch) + '. Press Save entry again to confirm.'); return; } }
       if (!f.date){ toast('Choose the date'); return; }
       if (!(amt > 0)){ toast('Enter the amount'); return; }
+      if ((f.kind === 'cap' || f.kind === 'draw') && !byId(ownerUsers(), f.owner)){ toast('Choose the owner'); return; }
       if (needNote && !f.note.trim()){ toast('Write the reason'); return; }
       if (f.kind === 'settle' && fee >= amt){ toast('The fee must be less than the amount'); return; }
       if (!ap2){ toast('Wrong PIN'); return; }
       var src = (f.kind === 'out' || f.kind === 'dep' || (f.kind === 'draw' && f.acct === 'drawer')) ? 'drawer' : (f.kind === 'wd' || (f.kind === 'draw' && f.acct === 'bank')) ? 'bank' : null;
       if (src && amt > cashBal(src) + 0.001){ toast('Only AED ' + money(cashBal(src)) + ' in the ' + (src === 'bank' ? 'bank' : 'drawer')); return; }
       var en = {id:uid('c'), t:Date.now(), date:f.date, kind:f.kind, acct:(f.kind === 'cap' || f.kind === 'draw') ? f.acct : (f.kind === 'wd' ? 'bank' : 'drawer'), amt:round2(amt), fee:(f.kind === 'settle' || f.kind === 'agg') ? round2(fee) : 0, ch:f.kind === 'agg' ? f.ch : '', est:0, note:f.note.trim(), by:ap2.name};
+      if (f.kind === 'cap' || f.kind === 'draw'){ var own0 = byId(db.users, f.owner); en.owner = f.owner; en.ownerName = own0 ? own0.name : ''; }
       db.cash.entries.push(en); queueEvent('cash_entry', en);
-      audit('Cash', cashKindLabel(f.kind) + (en.ch ? ' · ' + chName(en.ch) : ''), 'AED ' + money(en.amt) + (en.fee ? ' (fee ' + money(en.fee) + ')' : '') + ' · ' + f.date + (en.note ? ' · ' + en.note : ''), {ap:ap2.name, flag:(f.kind === 'out' || f.kind === 'draw')});
-      S.cf = {kind:f.kind, date:f.date, acct:f.acct, amt:'', fee:'', recv:'', ch:f.ch || '', final:'', note:'', pin:''}; S.cfopen = false; toast('Entry saved'); break;
+      audit('Cash', cashKindLabel(f.kind) + (en.ch ? ' · ' + chName(en.ch) : ''), (en.ownerName ? en.ownerName + ' · ' : '') + 'AED ' + money(en.amt) + (en.fee ? ' (fee ' + money(en.fee) + ')' : '') + ' · ' + f.date + (en.note ? ' · ' + en.note : ''), {ap:ap2.name, flag:(f.kind === 'out' || f.kind === 'draw' || f.kind === 'cap')});
+      S.cf = {kind:f.kind, date:f.date, acct:f.acct, owner:'', amt:'', fee:'', recv:'', ch:f.ch || '', final:'', note:'', pin:''}; S.cfopen = false; toast('Entry saved'); break;
+    case 'ownsel': S.ownSel = (S.ownSel === d.id) ? null : d.id; S.ownPin = ''; break;
+    case 'ownopen': var oo0 = ownOpenMap()[d.id] || {}; S.oop = {id:d.id, inn:oo0.inn !== undefined ? String(oo0.inn) : '', out:oo0.out !== undefined ? String(oo0.out) : '', date:oo0.date || '', pin:''}; break;
+    case 'oopcancel': S.oop = null; break;
+    case 'oopsave':
+      var oo = S.oop, ap5 = pinUser(oo.pin, 'cash'), oi = parseFloat(oo.inn), ot = oo.out === '' ? 0 : parseFloat(oo.out), ouu = byId(db.users, oo.id);
+      if (!ap5){ toast('Wrong PIN'); return; }
+      if (ap5.role !== 'Owner'){ toast('Only an Owner can set this'); return; }
+      if (!ouu || ouu.role !== 'Owner'){ toast('Choose an owner'); return; }
+      if (!(oi >= 0)){ toast('Type how much this owner put in until that date'); return; }
+      if (!(ot >= 0)){ toast('Type how much this owner took until that date (0 if nothing)'); return; }
+      if (!oo.date){ toast('Choose the date'); return; }
+      ownOpenMap()[oo.id] = {inn:round2(oi), out:round2(ot), date:oo.date, name:ouu.name};
+      audit('Cash', 'Owner opening set', ouu.name + ' · put in AED ' + money(oi) + ' · taken AED ' + money(ot) + ' · up to ' + oo.date, {ap:ap5.name, flag:1});
+      S.oop = null; toast('Opening saved'); break;
+    case 'ownassign':
+      var ea = byId(db.cash.entries, d.id), ow = S.ownAs && S.ownAs[d.id], ap6 = pinUser(S.ownPin, 'cash'), ouw = ow ? byId(ownerUsers(), ow) : null;
+      if (!ea || ea.owner || (ea.kind !== 'cap' && ea.kind !== 'draw')) break;
+      if (!ouw){ toast('Choose the owner'); return; }
+      if (!ap6){ toast('Wrong PIN'); return; }
+      if (ap6.role !== 'Owner'){ toast('Only an Owner can do this'); return; }
+      ea.owner = ouw.id; ea.ownerName = ouw.name;
+      audit('Cash', 'Owner added to an entry', ouw.name + ' · ' + cashKindLabel(ea.kind) + ' AED ' + money(ea.amt) + ' · ' + ea.date, {ap:ap6.name, flag:1});
+      toast('Owner added'); break;
     case 'cashnew': S.cfopen = true; break;
     case 'cashcancel': S.cfopen = false; break;
     case 'copnew': S.copopen = true; break;
@@ -5098,8 +5189,11 @@ function rgNums(){
   var open = cashBal('drawer', addDays(da, -1));
   var cash = by('cash'), card = by('card'), credit = by('credit'), dlv = by('delivery');
   var expected = cashBal('drawer', db2), other = round2(expected - open - cash + expOut);
+  /* the owners' deposits and withdrawals through the drawer get their own row; the total that should be in the drawer does not change */
+  var own = round2(db.cash.entries.filter(function(e){ return (e.kind === 'cap' || e.kind === 'draw') && e.acct !== 'bank' && e.date >= da && e.date <= db2; }).reduce(function(x, e){ return x + (e.kind === 'cap' ? e.amt : -e.amt); }, 0));
+  other = round2(other - own);
   var hasC = g.counted !== '' && !isNaN(parseFloat(g.counted)), hasK = g.card !== '' && !isNaN(parseFloat(g.card));
-  return {g:g, ok:ok, voids:voids, net:net, disc:disc, gross:net + disc, vat:sum(ok, function(s){ return s.vat; }), cash:cash, card:card, credit:credit, dlv:dlv, online:onlineSplit(ok), cat:cat, itm:itm, units:units, exps:exps, expOut:expOut, cpCash:cpCash, cpCard:cpCard, man:man, open:open, other:other, expected:expected,
+  return {g:g, ok:ok, voids:voids, net:net, disc:disc, gross:net + disc, vat:sum(ok, function(s){ return s.vat; }), cash:cash, card:card, credit:credit, dlv:dlv, online:onlineSplit(ok), cat:cat, itm:itm, units:units, exps:exps, expOut:expOut, cpCash:cpCash, cpCard:cpCard, man:man, open:open, own:own, other:other, expected:expected,
     diff:hasC ? round2(parseFloat(g.counted) - expected) : null, cardDiff:hasK ? round2(parseFloat(g.card) - (card + cpCard)) : null, voidTot:sum(voids, function(s){ return s.total; })};
 }
 function vtime(t){ return new Date(t).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
@@ -5112,7 +5206,7 @@ function rgText(N){
   L.push('Bills: ' + N.ok.length + '   Items: ' + N.units, 'Gross sales: AED ' + money(N.gross), 'Discounts: AED ' + money(N.disc), 'Net sales: AED ' + money(N.net));
   if (N.vat > 0) L.push('VAT: AED ' + money(N.vat));
   L.push('Cash sales: AED ' + money(N.cash), 'Card sales: AED ' + money(N.card)); if (N.credit > 0) L.push('Credit sales: AED ' + money(N.credit)); if (N.dlv > 0) L.push('Delivery, cash not yet collected: AED ' + money(N.dlv)); N.online.forEach(function(o){ L.push(o.name + ' sales (paid later): AED ' + money(o.amt)); });
-  L.push('', 'Cash in the drawer at the start: ' + money(N.open), 'Cash sales: ' + money(N.cash)); if (N.other) L.push('Other cash in / out: ' + money(N.other)); L.push('Cash expenses: ' + money(N.expOut), 'Cash that should be in the drawer: ' + money(N.expected));
+  L.push('', 'Cash in the drawer at the start: ' + money(N.open), 'Cash sales: ' + money(N.cash)); if (N.own) L.push('Owner deposits / withdrawals: ' + money(N.own)); if (N.other) L.push('Other cash in / out: ' + money(N.other)); L.push('Cash expenses: ' + money(N.expOut), 'Cash that should be in the drawer: ' + money(N.expected));
   if (N.diff !== null) L.push('Cash counted: ' + money(parseFloat(N.g.counted)) + ' (' + diffText(N.diff) + ')');
   if (N.cardDiff !== null) L.push('Card machine total: ' + money(parseFloat(N.g.card)) + ' (' + diffText(N.cardDiff) + ')');
   L.push('', 'By category and item:'); Object.keys(N.cat).forEach(function(k){ L.push('  ' + k + ': ' + N.cat[k].qty + ' items, AED ' + money(N.cat[k].amt)); itmList(N, k).forEach(function(i){ L.push('      ' + i.n + ': ' + i.qty + ', AED ' + money(i.amt)); }); });
@@ -5138,7 +5232,7 @@ function rgPrintHtml(N){
   var expRows = N.exps.map(function(e){ return '<tr><td style="' + td + '">' + esc(xLabel(e)) + '</td><td style="' + td + ';color:' + MUT + '">' + esc([e.who, e.note].filter(Boolean).join(' · ')) + '</td><td style="' + tr + '">' + money(e.amt) + '</td></tr>'; }).join('');
   var expTbl = N.exps.length ? '<table style="width:100%;border-collapse:collapse"><tbody>' + expRows + '<tr><td style="' + td + ';font-weight:800" colspan="2">Total expenses</td><td style="' + tr + ';font-weight:800">' + money(N.expOut) + '</td></tr></tbody></table>' : '<div style="font-size:11.5px;color:' + MUT + '">No expenses were recorded for this period.</div>';
   function mm(lbl, d){ var ok = d === 0, c = ok ? '#0b7a4b' : '#c0182f', bg = ok ? '#e6f6ee' : '#fdecef'; return '<div style="margin-top:8px;padding:8px 12px;border-radius:8px;font-weight:800;font-size:13px;background:' + bg + ';color:' + c + ';border:1.5px solid ' + c + '">' + lbl + ': ' + (ok ? 'Matches' : (d > 0 ? 'Over by AED ' + money(d) : 'SHORT by AED ' + money(-d))) + '</div>'; }
-  var drawer = kv([['Cash in the drawer at the start', 'AED ' + money(N.open)], ['+ Cash sales', 'AED ' + money(N.cash)], N.other ? ['+/&minus; Other cash in / out', 'AED ' + money(N.other)] : null, ['&minus; Cash expenses', 'AED ' + money(N.expOut)], ['Should be in the drawer', 'AED ' + money(N.expected), true], N.diff !== null ? ['Cash counted', 'AED ' + money(parseFloat(g.counted))] : null, N.cardDiff !== null ? ['Card sales (POS)', 'AED ' + money(N.card + N.cpCard)] : null, N.cardDiff !== null ? ['Card machine total', 'AED ' + money(parseFloat(g.card))] : null])
+  var drawer = kv([['Cash in the drawer at the start', 'AED ' + money(N.open)], ['+ Cash sales', 'AED ' + money(N.cash)], N.own ? ['+/&minus; Owner deposits / withdrawals', 'AED ' + money(N.own)] : null, N.other ? ['+/&minus; Other cash in / out', 'AED ' + money(N.other)] : null, ['&minus; Cash expenses', 'AED ' + money(N.expOut)], ['Should be in the drawer', 'AED ' + money(N.expected), true], N.diff !== null ? ['Cash counted', 'AED ' + money(parseFloat(g.counted))] : null, N.cardDiff !== null ? ['Card sales (POS)', 'AED ' + money(N.card + N.cpCard)] : null, N.cardDiff !== null ? ['Card machine total', 'AED ' + money(parseFloat(g.card))] : null])
     + (N.diff !== null ? mm('Cash', N.diff) : '<div style="margin-top:8px;font-size:11px;color:' + MUT + '">Cash was not counted for this report.</div>') + (N.cardDiff !== null ? mm('Card', N.cardDiff) : '');
   return '<div style="color:' + INK + ';font-family:Arial,Helvetica,sans-serif;padding:4mm;-webkit-print-color-adjust:exact;print-color-adjust:exact">'
     + '<div style="display:flex;align-items:center;gap:14px;padding-bottom:10px;border-bottom:4px solid ' + P + '"><img src="' + LOGO + '" alt="" style="height:58px"><div style="flex:1"><div style="font-size:22px;font-weight:800">' + esc(G.shop) + '</div><div style="font-size:12px;color:' + MUT + '">Sales and cash report</div></div>'
@@ -5195,7 +5289,7 @@ function vRange(){
     + '<div class="card"><h3>Sales</h3><table class="tbl" style="width:100%">' + row('Bills', N.ok.length + ' · ' + N.units + ' items') + row('Gross sales', money(N.gross)) + (N.disc ? row('Discounts', money(N.disc)) : '') + row('<b>Net sales</b>', '<b>' + money(N.net) + '</b>') + (N.vat > 0 ? row('VAT included', money(N.vat)) : '')
     + row('Cash', money(N.cash)) + row('Card', money(N.card)) + (N.credit ? row('Credit', money(N.credit)) : '') + (N.dlv ? row('Delivery (to collect)', money(N.dlv)) : '') + N.online.map(function(o){ return row(esc(o.name) + ' (paid later)', money(o.amt)); }).join('') + (N.voids.length ? row('Cancelled bills', N.voids.length + ' · ' + money(N.voidTot)) : '') + '</table></div>'
     + '<div class="card"><h3>Drawer cash check</h3><label class="fld" style="display:block;margin:2px 0 4px"><span style="display:block;font-size:14px;font-weight:700;margin-bottom:6px">Cash counted in the drawer now (AED)</span><input class="inp" type="number" inputmode="decimal" min="0" step="0.5" data-f="rg" data-k="counted" value="' + esc(g.counted) + '" placeholder="Amount" style="width:100%;height:50px;min-height:50px;font-size:22px;font-weight:700;padding:0 14px;border-width:2px"></label>'
-    + '<table class="tbl" style="width:100%;margin-top:10px">' + row('Cash in the drawer at the start <span style="color:var(--muted)">(' + esc(fdate(new Date(g.from).getTime())) + ')</span>', money(N.open)) + row('+ Cash sales', money(N.cash)) + (N.other ? row('+/− Other cash in / out', money(N.other)) : '') + row('− Cash expenses', money(N.expOut)) + row('<b>Should be in the drawer now</b>', '<b>' + money(N.expected) + '</b>') + (N.diff !== null ? row('Counted', money(parseFloat(g.counted))) : '') + '</table>'
+    + '<table class="tbl" style="width:100%;margin-top:10px">' + row('Cash in the drawer at the start <span style="color:var(--muted)">(' + esc(fdate(new Date(g.from).getTime())) + ')</span>', money(N.open)) + row('+ Cash sales', money(N.cash)) + (N.own ? row('+/− Owner deposits / withdrawals', money(N.own)) : '') + (N.other ? row('+/− Other cash in / out', money(N.other)) : '') + row('− Cash expenses', money(N.expOut)) + row('<b>Should be in the drawer now</b>', '<b>' + money(N.expected) + '</b>') + (N.diff !== null ? row('Counted', money(parseFloat(g.counted))) : '') + '</table>'
     + (N.diff !== null ? mmBox('Cash', N.diff) : '<p style="margin:10px 0 0;color:var(--muted);font-size:13px">Type the cash you counted to see if it matches.</p>')
     + '<label class="fld" style="display:block;margin-top:12px"><span style="display:block;font-size:14px;font-weight:700;margin-bottom:6px">Why is it more or less? Write the reason <span style="font-weight:400;color:var(--muted)">(printed on the report)</span></span><textarea class="inp" data-f="rg" data-k="note" rows="5" style="font-family:inherit;font-size:14px;min-height:120px;height:auto;padding:10px 12px;line-height:1.4;resize:vertical" placeholder="Staff: explain here if the cash is more or less than it should be">' + esc(g.note) + '</textarea></label>'
     + (function(){
