@@ -3746,6 +3746,7 @@ function vCash(){
 
 /* ----- Owners: the money the owners put in and took out (view only; the entries are made on the Cash page) ----- */
 TAB_PERM.owners = 'owners';
+PERMS.push(['owners', 'Owners (money the owners put in and took out)']);
 function ownOpenMap(){ if (!db.own) db.own = {}; if (!db.own.open) db.own.open = {}; return db.own.open; }
 function ownerUsers(all){ return db.users.filter(function(u){ return u.role === 'Owner' && (all || u.active !== false); }); }
 function ownerStats(){
