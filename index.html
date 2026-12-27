@@ -3092,6 +3092,8 @@ function pinOn(){ return true; }
 function pinOk(f){ return !!pinUser(f.pin, f.perm); }
 function pinLabel(perm){ return can(perm) ? 'Your PIN' : 'Approver PIN (manager or owner)'; }
 function isFlag(r){ return !!r.flag || r.cat === 'Cash'; }   /* every cash entry, change and delete stands out in red */
+/* Entries from other devices arrive in the order this device pulled them, not in time order: anything that shows 'the latest' must sort by time first. */
+function auditSorted(){ return db.audit.slice().sort(function(a, b){ return (a.t || 0) - (b.t || 0); }); }
 function audit(cat, act, detail, o){
   o = o || {};
   var r = {id:uid('a'), t:Date.now(), u:curName(), uid:S.uid || '', cat:cat, act:act, d:detail || ''};
@@ -3350,7 +3352,7 @@ function vUsers(){
 /* ----- Audit tab ----- */
 function auditList(){
   var f = S.af, q = (f.q || '').toLowerCase();
-  return db.audit.filter(function(r){
+  return auditSorted().filter(function(r){
     if (f.cat && r.cat !== f.cat) return false;
     if (f.user && r.u !== f.user) return false;
     if (f.flag && !isFlag(r)) return false;
@@ -3792,7 +3794,7 @@ function ownerSnap(){
       cups.push({d:k, kind:w === 'closeCount' ? 'Closing' : 'Morning', by:c.by || '', short:rec ? countShort(rec) : 0, loss:rec ? r2(countLoss(rec)) : 0, edited:!!(rec && rec.edits && rec.edits.length), items:rec ? rec.lines.filter(function(l){ return num(l.diff) !== 0; }).map(function(l){ var m = mat(l.m); return [m ? m.name : l.m, num(l.diff)]; }).slice(0, 8) : []});
     });
   });
-  var flags = db.audit.filter(function(r){ return isFlag(r) && r.t >= Date.now() - 14 * 864e5; }).slice(-40).reverse().map(function(r){ return {t:r.t, u:r.u, cat:r.cat, act:r.act, d:String(r.d || '').slice(0, 140)}; });
+  var flags = auditSorted().filter(function(r){ return isFlag(r) && r.t >= Date.now() - 14 * 864e5; }).slice(-40).reverse().map(function(r){ return {t:r.t, u:r.u, cat:r.cat, act:r.act, d:String(r.d || '').slice(0, 140)}; });
   var waste = (db.inv.waste || []).filter(function(w){ return w.t >= Date.now() - 14 * 864e5; }).slice(-30).reverse().map(function(w){ var m = mat(w.m); return {t:w.t, m:m ? m.name : w.m, q:w.q, u:m ? m.unit : '', by:w.by || '', why:String(w.reason || w.note || '').slice(0, 80)}; });
   var todayOpen = (db.days && db.days[t] && db.days[t].openCheck) ? true : false;
   var C = {voids:voids.slice(0, 40), discs:discs.slice(0, 40), edits:edits.slice(0, 40), drawer:drawer.slice(0, 14), cups:cups, flags:flags, waste:waste, morningDone:todayOpen};
@@ -3969,7 +3971,7 @@ function vDash(){
   if (todayVoids) a1('sales', todayVoids + ' cancelled bill' + (todayVoids > 1 ? 's' : '') + ' today', 'Check the reasons', 'gobills', 'bad');
   if (flagsToday && can('audit')) a1('audit', flagsToday + ' flagged action' + (flagsToday > 1 ? 's' : '') + ' today', 'Discounts, price changes, cancels', 'goaudit', 'warn');
   var attHtml = att.length ? att.join('') : '<div class="at ok"><span class="dic">'+dIcon('audit')+'</span><span><b>All clear</b><small>Nothing needs your attention right now.</small></span></div>';
-  var flags = db.audit.filter(isFlag).slice(-6).reverse();
+  var flags = auditSorted().filter(isFlag).slice(-6).reverse();
   var seg = '<div class="seg">' + [['today', 'Today'], ['week', '7 days'], ['month', 'This month'], ['last', 'Last month']].map(function(x){ return '<button data-act="dashp" data-v="'+x[0]+'" aria-pressed="'+(kind === x[0])+'">'+x[1]+'</button>'; }).join('') + '</div>';
   var money1 = function(x){ return 'AED ' + money(x); };
   var bsm = {}; cur.forEach(function(x){ if (x.void) return; x.lines.forEach(function(l){ var k = l.name; bsm[k] = bsm[k] || {name:k, qty:0, amt:0}; bsm[k].qty += l.qty; bsm[k].amt += l.qty * l.price; }); });
@@ -5175,7 +5177,7 @@ function dhSheet(){
     + '</tbody></table><p style="color:var(--muted);font-size:12px;margin:8px 0 0">' + L.length + ' check' + (L.length === 1 ? '' : 's') + '.</p><div class="btns" style="margin-top:12px"><button class="btn primary" data-act="dhclose">Close</button></div></div></div>';
 }
 function drawerChecksHtml(){
-  var L = db.audit.filter(function(r){ return r.cat === 'Cash' && r.act === 'Drawer counted'; }).slice(-5).reverse();
+  var L = auditSorted().filter(function(r){ return r.cat === 'Cash' && r.act === 'Drawer counted'; }).slice(-5).reverse();
   if (!L.length) return '';
   return '<div style="margin-top:12px;border-top:1px solid var(--line);padding-top:8px"><div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:4px">Recent drawer checks</div>' + L.map(function(r){
     return '<div style="font-size:12.5px;padding:3px 0;' + (r.flag ? 'color:#c0182f' : '') + '"><b>' + esc(r.u) + '</b> · ' + auditTime(r.t) + '<br><span style="color:var(--muted)">' + esc(r.d) + '</span></div>'; }).join('') + '<button class="btn ghost sm" data-act="dhopen" style="margin-top:8px">View all history</button></div>';
