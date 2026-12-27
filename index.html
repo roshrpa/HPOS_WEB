@@ -815,6 +815,8 @@ function collect(c){
   return o;
 }
 function rd4(n){ return Math.round(n * 10000) / 10000; }
+/* The opening balances can only be saved with a date. A record with no date and no amount is just the empty default of a new or reset device: it must never be sent, and never replace (or delete) a balance that was really set. */
+function openBlank(r){ return !r || (!r.date && !(+r.amt)); }
 function pulledOnce(){ return !!(sync.lastSeq > 0 || sync.pulled); }
 function stateDiff(){
   if (!syncOn()) return;
@@ -822,8 +824,8 @@ function stateDiff(){
   var sy = syState(), out = [], now = Date.now();
   SYNC_ARR.concat(SYNC_MAP).forEach(function(c){
     var cur = collect(c), H = sy.h[c] = sy.h[c] || {}, U = sy.u[c] = sy.u[c] || {}, id;
-    for (id in cur){ var hh = hsh(cur[id]); if (H[id] !== hh){ H[id] = hh; U[id] = now; out.push({type:'rec', payload:{c:c, id:id, r:cur[id], u:now}}); } }
-    for (id in H){ if (!(id in cur)){ delete H[id]; U[id] = now; out.push({type:'recdel', payload:{c:c, id:id, u:now}}); } }
+    for (id in cur){ var hh = hsh(cur[id]); if (H[id] !== hh){ H[id] = hh; if (c === 'cash.open' && openBlank(cur[id])) continue; U[id] = now; out.push({type:'rec', payload:{c:c, id:id, r:cur[id], u:now}}); } }
+    for (id in H){ if (!(id in cur)){ delete H[id]; if (c === 'cash.open') continue; U[id] = now; out.push({type:'recdel', payload:{c:c, id:id, u:now}}); } }
   });
   Object.keys(SYNC_NUM).forEach(function(n){
     var cur = pget(SYNC_NUM[n]) || {}, N = sy.n[n], k;
@@ -854,6 +856,7 @@ function applyState(type, p){
   if ((U[id] || 0) > (p.u || 0)) return false;           // this device has a newer change
   if (!isArr && SYNC_SKIP[c] && SYNC_SKIP[c][id]) return false;
   var v = pget(c);
+  if (c === 'cash.open'){ if (type === 'recdel') return false; if (type === 'rec' && openBlank(p.r) && v && v[id] && !openBlank(v[id])) return false; }
   if (v === undefined || v === null){ pset(c, isArr ? [] : {}); v = pget(c); }
   if (type === 'rec'){
     if (isArr){ var i = -1; for (var j = 0; j < v.length; j++){ if (v[j] && String(v[j].id) === id){ i = j; break; } } if (i >= 0) v[i] = p.r; else v.push(p.r); }
