@@ -1504,14 +1504,16 @@ function countImage(rec, title, date, note, cb){
   x.fillStyle = '#1a7a43'; x.font = 'bold 24px ' + F; x.fillText('Matched  ' + good.length, pad + bw / 2, y + 35);
   x.fillStyle = bad.length ? '#b3123f' : '#777'; x.fillText('Differences  ' + bad.length, pad + bw + 14 + bw / 2, y + 35);
   y += 54 + 20;
-  var cN = pad, cE = W - pad - 190, cC = W - pad - 100, cD = W - pad - 10;
-  function head(label){ x.fillStyle = '#f4eef1'; x.fillRect(pad, y, W - 2 * pad, 28); x.fillStyle = '#6a5a62'; x.font = 'bold 13px ' + F; x.textAlign = 'left'; x.fillText(label.toUpperCase(), cN + 8, y + 19); x.textAlign = 'right'; x.fillText('SHOULD BE', cE, y + 19); x.fillText('COUNTED', cC, y + 19); x.fillText('DIFF', cD - 6, y + 19); y += 34; }
+  var cN = pad, cW = W - pad - 290, cE = W - pad - 190, cC = W - pad - 100, cD = W - pad - 10;
+  function whq(l){ try { return whQty('m:' + l.m); } catch(e){ return 0; } }   /* what is in the warehouse now */
+  function whDraw(l, py, big){ var q = whq(l); x.save(); x.textAlign = 'right'; x.font = (q <= 0 ? 'bold ' : '') + (big ? 17 : 15) + 'px ' + F; x.fillStyle = q <= 0 ? '#b3123f' : '#6b6b6b'; x.fillText(String(num(q)), cW, py); x.restore(); }
+  function head(label){ x.fillStyle = '#f4eef1'; x.fillRect(pad, y, W - 2 * pad, 28); x.fillStyle = '#6a5a62'; x.font = 'bold 13px ' + F; x.textAlign = 'left'; x.fillText(label.toUpperCase(), cN + 8, y + 19); x.textAlign = 'right'; x.fillText('WAREHOUSE', cW, y + 19); x.fillText('SHOULD BE', cE, y + 19); x.fillText('COUNTED', cC, y + 19); x.fillText('DIFF', cD - 6, y + 19); y += 34; }
   if (bad.length){
     head('Does not match');
     bad.forEach(function(l){
       var m = mat(l.m), d = num(l.diff), neg = d < 0;
       rr(pad, y, W - 2 * pad, rowH - 4, 8, neg ? '#fde8ee' : '#fff1de');
-      x.textAlign = 'left'; x.fillStyle = '#222'; x.font = 'bold 17px ' + F; x.fillText(fit(m ? m.name : l.m, cE - cN - 130, 'bold 17px ' + F), cN + 10, y + 24);
+      x.textAlign = 'left'; x.fillStyle = '#222'; x.font = 'bold 17px ' + F; x.fillText(fit(m ? m.name : l.m, cW - cN - 100, 'bold 17px ' + F), cN + 10, y + 24); whDraw(l, y + 24, true);
       x.textAlign = 'right'; x.font = '17px ' + F; x.fillStyle = '#222'; x.fillText(String(num(l.expected)), cE, y + 24); x.fillText(String(num(l.counted)), cC, y + 24);
       x.font = 'bold 18px ' + F; x.fillStyle = neg ? '#b3123f' : '#b25e00'; x.fillText((d > 0 ? '+' : '') + d, cD - 6, y + 24);
       y += rowH;
@@ -1524,7 +1526,7 @@ function countImage(rec, title, date, note, cb){
       var m = mat(l.m);
       if (i % 2 === 0){ x.fillStyle = '#f8fbf9'; x.fillRect(pad, y - 4, W - 2 * pad, 30); }
       x.textAlign = 'left'; x.fillStyle = '#1a7a43'; x.font = 'bold 15px ' + F; x.fillText('✓', cN + 8, y + 16);
-      x.fillStyle = '#555'; x.font = '15px ' + F; x.fillText(fit(m ? m.name : l.m, cE - cN - 150, '15px ' + F), cN + 30, y + 16);
+      x.fillStyle = '#555'; x.font = '15px ' + F; x.fillText(fit(m ? m.name : l.m, cW - cN - 120, '15px ' + F), cN + 30, y + 16); whDraw(l, y + 16, false);
       x.textAlign = 'right'; x.fillText(String(num(l.expected)), cE, y + 16); x.fillText(String(num(l.counted)), cC, y + 16); x.fillStyle = '#1a7a43'; x.fillText('0', cD - 6, y + 16);
       y += 30;
     });
